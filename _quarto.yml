@@ -1,0 +1,34 @@
+project:
+  type: website
+  output-dir: _site
+  resources:
+    - js/
+
+lang: pt-BR
+
+website:
+  title: "Kit Estatístico do Pesquisador"
+  description: "Calculadora de tamanho amostral e guia de escolha de testes estatísticos, gratuitos e em português."
+  site-url: "https://gleidson-stats.github.io/kit-estatistico-pesquisador"
+  repo-url: "https://github.com/Gleidson-Stats/kit-estatistico-pesquisador"
+  open-graph: true
+  navbar:
+    left:
+      - text: "Calculadora de amostra"
+        href: calculadora.qmd
+      - text: "Qual teste usar?"
+        href: qual-teste.qmd
+    right:
+      - text: "G Soares Analytics"
+        href: "https://gleidson-stats.github.io"
+      - icon: github
+        href: "https://github.com/Gleidson-Stats/kit-estatistico-pesquisador"
+        aria-label: GitHub
+  page-footer:
+    left: "Kit Estatístico do Pesquisador · [G Soares Analytics](https://gleidson-stats.github.io)"
+    right: "Precisa de ajuda com a sua análise? [Fale comigo](https://gleidson-stats.github.io/contato.html)"
+
+format:
+  html:
+    theme: [flatly, estilo.scss]
+    toc: false

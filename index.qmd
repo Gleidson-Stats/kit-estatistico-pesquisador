@@ -1,0 +1,42 @@
+---
+title: "Kit Estatístico do Pesquisador"
+pagetitle: "Kit Estatístico do Pesquisador · calculadora de amostra e guia de testes"
+description: "Ferramentas gratuitas, em português, para planejar e analisar sua pesquisa."
+---
+
+Ferramentas gratuitas para quem está planejando ou analisando um TCC, uma dissertação, uma
+tese ou um artigo. Tudo funciona direto no navegador, sem cadastro, e cada resultado vem
+com o **código em R** e um **texto pronto para a seção de métodos**.
+
+::: {.cards}
+::: {}
+### 🧮 Calculadora de tamanho amostral
+Quantos participantes sua pesquisa precisa? Cinco cenários comuns: estimar uma proporção
+ou uma média, comparar dois grupos (médias ou proporções) e detectar uma correlação, com
+ajuste para perdas.
+
+[Abrir a calculadora →](calculadora.qmd){.btn .btn-primary}
+:::
+
+::: {}
+### 🧭 Qual teste usar?
+Responda a três ou quatro perguntas sobre seus dados e veja o teste indicado, a
+alternativa não paramétrica, as suposições a verificar e o código em R.
+
+[Abrir o guia →](qual-teste.qmd){.btn .btn-primary}
+:::
+:::
+
+## Por que confiar nestes resultados
+
+- As fórmulas são as mesmas dos livros de referência e das funções do R. Os resultados
+  são **conferidos automaticamente** contra `power.t.test()` e `power.prop.test()` do R a
+  cada atualização do site.
+- Todo o código é aberto no [GitHub](https://github.com/Gleidson-Stats/kit-estatistico-pesquisador).
+
+::: {.callout-note appearance="simple"}
+## Precisa de mais do que uma calculadora?
+A [G Soares Analytics](https://gleidson-stats.github.io/servicos.html#pesquisa) ajuda
+pesquisadores no planejamento do estudo, na análise dos dados e na redação dos métodos e
+resultados, com entrega reprodutível em R.
+:::

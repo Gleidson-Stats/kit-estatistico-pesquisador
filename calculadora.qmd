@@ -1,0 +1,251 @@
+---
+title: "Calculadora de tamanho amostral"
+description: "Calcule quantos participantes sua pesquisa precisa, com código em R e texto pronto para a seção de métodos."
+---
+
+Escolha o objetivo do seu estudo, ajuste os valores e copie o resultado. Nas caixas de
+número, use ponto como separador decimal (por exemplo, 2.5).
+
+```{ojs}
+//| echo: false
+import { nProporcao, nMedia, nDuasMedias, nDuasProporcoes, nCorrelacao, ajustarPerdas } from "./js/amostra.js"
+
+fmt = (x, d = 0) => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: d })
+pct = (x) => fmt(x * 100, Math.round(x * 1000) % 10 === 0 ? 0 : 1) + "%"
+num = (x) => String(x)   // números no código em R usam ponto
+
+caixa = (n, unidade, total, perda, texto, codigo) => html`<div class="resultado">
+  <div class="n">${fmt(n)} ${unidade}</div>
+  <div class="sub">${perda > 0
+    ? html`Com ${pct(perda)} de perdas previstas, recrute <strong>${fmt(total)}</strong> ${unidade === "por grupo" ? "por grupo" : "participantes"}.`
+    : "Sem ajuste para perdas."}</div>
+  <h4>Texto para a seção de métodos</h4>
+  <div class="texto">${texto}</div>
+  <h4>Código em R</h4>
+  <pre><code>${codigo}</code></pre>
+</div>`
+
+opcoesAlfa = new Map([["5% (0,05)", 0.05], ["1% (0,01)", 0.01], ["10% (0,10)", 0.10]])
+opcoesPoder = new Map([["80%", 0.8], ["90%", 0.9], ["95%", 0.95]])
+opcoesConf = new Map([["95%", 0.95], ["99%", 0.99], ["90%", 0.90]])
+opcoesLado = new Map([["Bilateral (recomendado)", true], ["Unilateral", false]])
+// Valores em proporção (as caixas mostram porcentagens)
+a_p = a_p100 / 100
+a_e = a_e100 / 100
+d_p1 = d_p1_100 / 100
+d_p2 = d_p2_100 / 100
+a_perda = a_perda100 / 100
+b_perda = b_perda100 / 100
+c_perda = c_perda100 / 100
+d_perda = d_perda100 / 100
+e_perda = e_perda100 / 100
+```
+
+::: {.panel-tabset}
+
+## Estimar uma proporção
+
+Para pesquisas que querem estimar um **percentual** na população, como a prevalência de
+uma doença ou a proporção de pessoas que aprovam algo.
+
+```{ojs}
+//| echo: false
+viewof a_p100 = Inputs.range([1, 99], { value: 50, step: 1, label: "Proporção esperada (%)" })
+viewof a_e100 = Inputs.range([0.5, 20], { value: 5, step: 0.5, label: "Margem de erro (pontos percentuais)" })
+viewof a_conf = Inputs.select(opcoesConf, { label: "Nível de confiança" })
+viewof a_N = Inputs.number({ value: 0, min: 0, step: 1, label: "Tamanho da população (0 = desconhecido ou muito grande)" })
+viewof a_perda100 = Inputs.range([0, 50], { value: 10, step: 1, label: "Perdas previstas (%)" })
+```
+
+::: {.callout-tip collapse="true"}
+## Não sei a proporção esperada
+Use **0,5**. É o valor que gera a maior amostra, então o resultado fica do lado seguro.
+Se houver estudos anteriores, use o valor encontrado neles.
+:::
+
+```{ojs}
+//| echo: false
+{
+  const n = nProporcao({ p: a_p, e: a_e, conf: a_conf, N: a_N });
+  const total = ajustarPerdas(n, a_perda);
+  const pop = a_N > 0 ? `, com correção para população finita de ${fmt(a_N)} pessoas` : "";
+  const texto = `O tamanho da amostra foi calculado para estimar uma proporção esperada de
+    ${pct(a_p)}, com margem de erro de ${pct(a_e)} e nível de confiança de ${pct(a_conf)}${pop},
+    resultando em ${fmt(n)} participantes.${a_perda > 0 ? ` Considerando ${pct(a_perda)} de perdas,
+    a amostra planejada é de ${fmt(total)} participantes.` : ""}`;
+  const codigo = `p <- ${num(a_p)}; e <- ${num(a_e)}; conf <- ${num(a_conf)}
+z  <- qnorm(1 - (1 - conf) / 2)
+n0 <- z^2 * p * (1 - p) / e^2${a_N > 0 ? `
+N  <- ${a_N}
+n0 <- n0 / (1 + (n0 - 1) / N)   # população finita` : ""}
+ceiling(n0)                    # ${n}`;
+  return caixa(n, "participantes", total, a_perda, texto, codigo);
+}
+```
+
+## Estimar uma média
+
+Para estimar o **valor médio** de uma medida, como a renda média ou a pressão arterial
+média de uma população.
+
+```{ojs}
+//| echo: false
+viewof b_s = Inputs.number({ value: 10, min: 0.0001, step: "any", label: "Desvio-padrão esperado" })
+viewof b_e = Inputs.number({ value: 2, min: 0.0001, step: "any", label: "Margem de erro (na mesma unidade)" })
+viewof b_conf = Inputs.select(opcoesConf, { label: "Nível de confiança" })
+viewof b_N = Inputs.number({ value: 0, min: 0, step: 1, label: "Tamanho da população (0 = desconhecido ou muito grande)" })
+viewof b_perda100 = Inputs.range([0, 50], { value: 10, step: 1, label: "Perdas previstas (%)" })
+```
+
+::: {.callout-tip collapse="true"}
+## Onde encontro o desvio-padrão?
+Em estudos anteriores com a mesma medida e população parecida, ou em um estudo piloto.
+Na falta de ambos, uma aproximação é dividir a amplitude esperada (máximo − mínimo) por 4.
+:::
+
+```{ojs}
+//| echo: false
+{
+  const n = nMedia({ s: b_s, e: b_e, conf: b_conf, N: b_N });
+  const total = ajustarPerdas(n, b_perda);
+  const pop = b_N > 0 ? `, com correção para população finita de ${fmt(b_N)} pessoas` : "";
+  const texto = `O tamanho da amostra foi calculado para estimar a média com margem de erro de
+    ${fmt(b_e, 2)} unidades, assumindo desvio-padrão de ${fmt(b_s, 2)} e nível de confiança de
+    ${pct(b_conf)}${pop}, resultando em ${fmt(n)} participantes.${b_perda > 0 ? ` Considerando
+    ${pct(b_perda)} de perdas, a amostra planejada é de ${fmt(total)} participantes.` : ""}`;
+  const codigo = `s <- ${num(b_s)}; e <- ${num(b_e)}; conf <- ${num(b_conf)}
+z  <- qnorm(1 - (1 - conf) / 2)
+n0 <- (z * s / e)^2${b_N > 0 ? `
+N  <- ${b_N}
+n0 <- n0 / (1 + (n0 - 1) / N)   # população finita` : ""}
+ceiling(n0)                    # ${n}`;
+  return caixa(n, "participantes", total, b_perda, texto, codigo);
+}
+```
+
+## Comparar duas médias
+
+Para comparar uma medida numérica entre **dois grupos independentes**, como tratamento ×
+controle (teste t).
+
+```{ojs}
+//| echo: false
+viewof c_delta = Inputs.number({ value: 5, min: 0.0001, step: "any", label: "Diferença mínima relevante entre as médias" })
+viewof c_s = Inputs.number({ value: 10, min: 0.0001, step: "any", label: "Desvio-padrão (comum aos grupos)" })
+viewof c_alfa = Inputs.select(opcoesAlfa, { label: "Nível de significância" })
+viewof c_poder = Inputs.select(opcoesPoder, { label: "Poder do teste" })
+viewof c_lado = Inputs.radio(opcoesLado, { value: true, label: "Hipótese" })
+viewof c_perda100 = Inputs.range([0, 50], { value: 10, step: 1, label: "Perdas previstas (%)" })
+```
+
+::: {.callout-tip collapse="true"}
+## Como escolher a diferença mínima relevante?
+É a menor diferença que teria importância prática ou clínica, e não a diferença que você
+espera encontrar. O tamanho de efeito resultante (d de Cohen = diferença ÷ desvio-padrão)
+costuma ser lido como pequeno (0,2), médio (0,5) ou grande (0,8).
+:::
+
+```{ojs}
+//| echo: false
+{
+  const n = nDuasMedias({ delta: c_delta, s: c_s, alfa: c_alfa, poder: c_poder, bilateral: c_lado });
+  const total = ajustarPerdas(n, c_perda);
+  const d = c_delta / c_s;
+  const texto = `O tamanho da amostra foi calculado para detectar uma diferença de
+    ${fmt(c_delta, 2)} unidades entre as médias dos grupos (d de Cohen = ${fmt(d, 2)}), assumindo
+    desvio-padrão de ${fmt(c_s, 2)}, nível de significância de ${pct(c_alfa)}
+    (${c_lado ? "bilateral" : "unilateral"}) e poder de ${pct(c_poder)}. Foram necessários
+    ${fmt(n)} participantes por grupo (${fmt(2 * n)} no total).${c_perda > 0 ? ` Considerando
+    ${pct(c_perda)} de perdas, serão recrutados ${fmt(total)} por grupo (${fmt(2 * total)} no total).` : ""}`;
+  const codigo = `power.t.test(delta = ${num(c_delta)}, sd = ${num(c_s)}, sig.level = ${num(c_alfa)},
+             power = ${num(c_poder)}${c_lado ? "" : `, alternative = "one.sided"`})
+# n por grupo, arredondado para cima: ${n}`;
+  return caixa(n, "por grupo", total, c_perda, texto, codigo);
+}
+```
+
+## Comparar duas proporções
+
+Para comparar um **percentual** entre dois grupos, como a taxa de cura com dois
+tratamentos (teste qui-quadrado ou de proporções).
+
+```{ojs}
+//| echo: false
+viewof d_p1_100 = Inputs.range([1, 99], { value: 30, step: 1, label: "Proporção no grupo 1 (%)" })
+viewof d_p2_100 = Inputs.range([1, 99], { value: 50, step: 1, label: "Proporção no grupo 2 (%)" })
+viewof d_alfa = Inputs.select(opcoesAlfa, { label: "Nível de significância" })
+viewof d_poder = Inputs.select(opcoesPoder, { label: "Poder do teste" })
+viewof d_lado = Inputs.radio(opcoesLado, { value: true, label: "Hipótese" })
+viewof d_perda100 = Inputs.range([0, 50], { value: 10, step: 1, label: "Perdas previstas (%)" })
+```
+
+```{ojs}
+//| echo: false
+{
+  if (d_p1 === d_p2) return html`<div class="resultado">As duas proporções precisam ser diferentes.</div>`;
+  const n = nDuasProporcoes({ p1: d_p1, p2: d_p2, alfa: d_alfa, poder: d_poder, bilateral: d_lado });
+  const total = ajustarPerdas(n, d_perda);
+  const texto = `O tamanho da amostra foi calculado para detectar uma diferença entre as
+    proporções de ${pct(d_p1)} e ${pct(d_p2)}, com nível de significância de ${pct(d_alfa)}
+    (${d_lado ? "bilateral" : "unilateral"}) e poder de ${pct(d_poder)}. Foram necessários
+    ${fmt(n)} participantes por grupo (${fmt(2 * n)} no total).${d_perda > 0 ? ` Considerando
+    ${pct(d_perda)} de perdas, serão recrutados ${fmt(total)} por grupo (${fmt(2 * total)} no total).` : ""}`;
+  const codigo = `power.prop.test(p1 = ${num(d_p1)}, p2 = ${num(d_p2)}, sig.level = ${num(d_alfa)},
+                 power = ${num(d_poder)}${d_lado ? "" : `, alternative = "one.sided"`})
+# n por grupo, arredondado para cima: ${n}`;
+  return caixa(n, "por grupo", total, d_perda, texto, codigo);
+}
+```
+
+## Detectar uma correlação
+
+Para verificar se duas medidas numéricas estão **associadas**, como horas de estudo e
+nota (correlação de Pearson).
+
+```{ojs}
+//| echo: false
+viewof e_r = Inputs.range([0.05, 0.95], { value: 0.3, step: 0.01, label: "Correlação mínima a detectar (r)" })
+viewof e_alfa = Inputs.select(opcoesAlfa, { label: "Nível de significância" })
+viewof e_poder = Inputs.select(opcoesPoder, { label: "Poder do teste" })
+viewof e_lado = Inputs.radio(opcoesLado, { value: true, label: "Hipótese" })
+viewof e_perda100 = Inputs.range([0, 50], { value: 10, step: 1, label: "Perdas previstas (%)" })
+```
+
+```{ojs}
+//| echo: false
+{
+  const n = nCorrelacao({ r: e_r, alfa: e_alfa, poder: e_poder, bilateral: e_lado });
+  const total = ajustarPerdas(n, e_perda);
+  const texto = `O tamanho da amostra foi calculado para detectar um coeficiente de correlação
+    de pelo menos ${fmt(e_r, 2)}, com nível de significância de ${pct(e_alfa)}
+    (${e_lado ? "bilateral" : "unilateral"}) e poder de ${pct(e_poder)}, pela transformação z de
+    Fisher, resultando em ${fmt(n)} participantes.${e_perda > 0 ? ` Considerando ${pct(e_perda)}
+    de perdas, a amostra planejada é de ${fmt(total)} participantes.` : ""}`;
+  const codigo = `r <- ${num(e_r)}
+za <- qnorm(1 - ${num(e_alfa)}${e_lado ? " / 2" : ""}); zb <- qnorm(${num(e_poder)})
+ceiling(((za + zb) / atanh(r))^2 + 3)   # ${n}
+# ou: pwr::pwr.r.test(r = ${num(e_r)}, sig.level = ${num(e_alfa)}, power = ${num(e_poder)})`;
+  return caixa(n, "participantes", total, e_perda, texto, codigo);
+}
+```
+
+:::
+
+## Perguntas frequentes
+
+**O que é poder do teste?** É a probabilidade de o estudo detectar a diferença ou a
+associação, caso ela exista de fato. O mínimo usual é 80%.
+
+**O que é nível de significância?** É o risco aceito de concluir que existe uma diferença
+quando, na verdade, ela não existe. O padrão é 5%.
+
+**Meu desenho é mais complexo (vários grupos, medidas repetidas, regressão).** Esses casos
+pedem cálculo específico, muitas vezes por simulação.
+[Fale comigo](https://gleidson-stats.github.io/contato.html) que eu ajudo a planejar.
+
+::: {.callout-note appearance="minimal"}
+**Como os resultados são conferidos:** as fórmulas desta página estão em
+[`js/amostra.js`](https://github.com/Gleidson-Stats/kit-estatistico-pesquisador/blob/main/js/amostra.js)
+e são comparadas automaticamente com as funções do R (`power.t.test`, `power.prop.test`
+e as fórmulas clássicas) a cada atualização do site.
+:::

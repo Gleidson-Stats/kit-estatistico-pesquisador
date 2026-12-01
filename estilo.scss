@@ -1,0 +1,36 @@
+/*-- scss:defaults --*/
+$primary: #1F4E79;
+$link-color: #1F4E79;
+$navbar-bg: #1F4E79;
+$font-family-sans-serif: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+/*-- scss:rules --*/
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap");
+
+.resultado {
+  border: 1px solid rgba(31, 78, 121, .3);
+  border-left: 4px solid $primary;
+  border-radius: .5rem;
+  padding: 1rem 1.25rem;
+  margin: 1rem 0;
+  background: rgba(31, 78, 121, .04);
+}
+.resultado .n { font-size: 2.2rem; font-weight: 700; line-height: 1.1; color: $primary; }
+.resultado .sub { color: #666666; font-size: .95rem; }
+.resultado h4 { font-size: 1rem; margin: 1rem 0 .35rem; }
+.resultado pre { background: #f6f8fa; padding: .6rem .8rem; border-radius: .35rem; font-size: .85rem; white-space: pre-wrap; }
+.resultado .texto { font-size: .95rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin: 1.5rem 0; }
+.cards > div { border: 1px solid rgba(127,127,127,.25); border-radius: .75rem; padding: 1.25rem 1.5rem; }
+.cards h3 { margin-top: 0; font-size: 1.2rem; }
+form label { font-weight: 500; }
+
+// Formulários do Observable Inputs: rótulos mais largos; empilhados no celular
+.cell-output-display form,
+.observablehq form { --label-width: 220px; --input-width: 280px; }
+@media (max-width: 576px) {
+  .cell-output-display form,
+  .observablehq form { --label-width: 100%; display: block; }
+  .cell-output-display form > label,
+  .observablehq form > label { display: block; margin-bottom: .25rem; }
+}

@@ -1,0 +1,209 @@
+---
+title: "Qual teste usar?"
+description: "Guia interativo para escolher o teste estatístico adequado à sua pesquisa, com código em R."
+---
+
+Responda às perguntas sobre seus dados. O guia indica o teste mais usado para o caso, a
+alternativa quando as suposições não se confirmam e o código em R.
+
+```{ojs}
+//| echo: false
+viewof objetivo = Inputs.radio(
+  ["Comparar grupos", "Relacionar duas variáveis", "Prever um desfecho a partir de outras variáveis"],
+  { label: "O que você quer fazer?", value: "Comparar grupos" })
+```
+
+```{ojs}
+//| echo: false
+viewof resp = objetivo === "Comparar grupos"
+  ? Inputs.form({
+      tipo: Inputs.radio(["Numérico (ex.: peso, nota, tempo)", "Ordinal (ex.: escala Likert, estágio)", "Categórico (ex.: sim/não, curado/não curado)"],
+        { label: "Que tipo de medida você vai comparar?", value: "Numérico (ex.: peso, nota, tempo)" }),
+      grupos: Inputs.radio(["2", "3 ou mais"], { label: "Quantos grupos ou momentos?", value: "2" }),
+      pareado: Inputs.radio(["Independentes (pessoas diferentes)", "Pareados (mesmas pessoas medidas mais de uma vez)"],
+        { label: "Os grupos são", value: "Independentes (pessoas diferentes)" }),
+      normal: Inputs.radio(["Sim, ou amostra grande (30 ou mais por grupo)", "Não, ou não sei"],
+        { label: "A medida tem distribuição aproximadamente normal?", value: "Sim, ou amostra grande (30 ou mais por grupo)" })
+    })
+  : objetivo === "Relacionar duas variáveis"
+  ? Inputs.form({
+      tipos: Inputs.radio(["As duas são numéricas", "Uma ou as duas são ordinais", "As duas são categóricas", "Uma numérica e uma categórica"],
+        { label: "Que tipo de variáveis?", value: "As duas são numéricas" }),
+      normal: Inputs.radio(["Sim", "Não, ou não sei"],
+        { label: "As variáveis numéricas têm distribuição aproximadamente normal e relação linear?", value: "Sim" })
+    })
+  : Inputs.form({
+      desfecho: Inputs.radio(["Numérico contínuo", "Binário (sim/não)", "Contagem (nº de eventos)", "Ordinal", "Tempo até um evento"],
+        { label: "Qual é o tipo do desfecho?", value: "Numérico contínuo" }),
+      repetido: Inputs.radio(["Não", "Sim (medidas repetidas ou dados agrupados, como alunos dentro de escolas)"],
+        { label: "Há medidas repetidas ou agrupamento?", value: "Não" })
+    })
+```
+
+```{ojs}
+//| echo: false
+rec = recomendar(objetivo, resp)
+
+html`<div class="resultado">
+  <div class="sub">Teste indicado</div>
+  <div class="n" style="font-size:1.7rem">${rec.teste}</div>
+  <div class="texto" style="margin-top:.5rem">${rec.quando}</div>
+  ${rec.alternativa ? html`<h4>Se as suposições não se confirmarem</h4><div class="texto">${rec.alternativa}</div>` : ""}
+  ${rec.suposicoes ? html`<h4>O que verificar</h4><ul class="texto">${rec.suposicoes.map(s => html`<li>${s}</li>`)}</ul>` : ""}
+  <h4>Código em R</h4>
+  <pre><code>${rec.codigo}</code></pre>
+</div>`
+```
+
+```{ojs}
+//| echo: false
+function recomendar(objetivo, r) {
+  if (objetivo === "Comparar grupos") {
+    const num = r.tipo.startsWith("Numérico"), ord = r.tipo.startsWith("Ordinal");
+    const dois = r.grupos === "2", par = r.pareado.startsWith("Pareados");
+    const normal = num && r.normal.startsWith("Sim");
+    if (!num && !ord) {
+      if (!par) return {
+        teste: "Teste qui-quadrado de independência",
+        quando: "Compara a distribuição de uma variável categórica entre grupos independentes.",
+        alternativa: "Use o <strong>teste exato de Fisher</strong> quando alguma frequência esperada for menor que 5 (comum em amostras pequenas).",
+        suposicoes: ["Frequências esperadas de pelo menos 5 em cada casela", "Cada participante conta uma única vez"],
+        codigo: `tab <- table(dados$grupo, dados$desfecho)\nchisq.test(tab)\nchisq.test(tab)$expected   # conferir as frequências esperadas\nfisher.test(tab)           # se houver esperadas < 5`
+      };
+      return dois ? {
+        teste: "Teste de McNemar",
+        quando: "Compara uma variável binária medida duas vezes nas mesmas pessoas (antes e depois, por exemplo).",
+        suposicoes: ["Desfecho binário", "Pares de medidas da mesma pessoa"],
+        codigo: `tab <- table(dados$antes, dados$depois)\nmcnemar.test(tab)`
+      } : {
+        teste: "Teste Q de Cochran",
+        quando: "Compara uma variável binária medida três ou mais vezes nas mesmas pessoas.",
+        suposicoes: ["Desfecho binário", "Mesmas pessoas em todos os momentos"],
+        codigo: `# dados no formato longo: id, momento, desfecho (0/1)\nDescTools::CochranQTest(desfecho ~ momento | id, data = dados)`
+      };
+    }
+    if (dois && !par) return normal ? {
+      teste: "Teste t de Welch",
+      quando: "Compara as médias de dois grupos independentes. A versão de Welch não exige variâncias iguais e é o padrão recomendado.",
+      alternativa: "<strong>Teste de Mann-Whitney</strong> (Wilcoxon de postos), que compara as distribuições sem supor normalidade.",
+      suposicoes: ["Distribuição aproximadamente normal em cada grupo (ou n ≥ 30 por grupo)", "Observações independentes"],
+      codigo: `t.test(medida ~ grupo, data = dados)          # Welch (padrão do R)\nwilcox.test(medida ~ grupo, data = dados)     # alternativa`
+    } : {
+      teste: "Teste de Mann-Whitney",
+      quando: "Compara dois grupos independentes sem supor normalidade. Indicado para dados ordinais ou numéricos assimétricos.",
+      suposicoes: ["Observações independentes", "Distribuições com formato parecido, se quiser interpretar como diferença de medianas"],
+      codigo: `wilcox.test(medida ~ grupo, data = dados)`
+    };
+    if (dois && par) return normal ? {
+      teste: "Teste t pareado",
+      quando: "Compara duas medidas feitas nas mesmas pessoas (antes e depois de uma intervenção, por exemplo).",
+      alternativa: "<strong>Teste de Wilcoxon pareado</strong> (postos sinalizados).",
+      suposicoes: ["As <em>diferenças</em> entre as medidas têm distribuição aproximadamente normal"],
+      codigo: `t.test(dados$depois, dados$antes, paired = TRUE)\nwilcox.test(dados$depois, dados$antes, paired = TRUE)   # alternativa`
+    } : {
+      teste: "Teste de Wilcoxon pareado",
+      quando: "Compara duas medidas nas mesmas pessoas sem supor normalidade das diferenças.",
+      suposicoes: ["Pares de medidas da mesma pessoa", "Diferenças aproximadamente simétricas"],
+      codigo: `wilcox.test(dados$depois, dados$antes, paired = TRUE)`
+    };
+    if (!par) return normal ? {
+      teste: "ANOVA de um fator (Welch)",
+      quando: "Compara as médias de três ou mais grupos independentes. Se houver diferença, use comparações múltiplas para saber quais grupos diferem.",
+      alternativa: "<strong>Teste de Kruskal-Wallis</strong>, seguido do teste de Dunn para as comparações múltiplas.",
+      suposicoes: ["Normalidade dos resíduos", "Observações independentes", "A versão de Welch dispensa variâncias iguais"],
+      codigo: `oneway.test(medida ~ grupo, data = dados)               # ANOVA de Welch\nTukeyHSD(aov(medida ~ grupo, data = dados))            # comparações múltiplas\nkruskal.test(medida ~ grupo, data = dados)             # alternativa`
+    } : {
+      teste: "Teste de Kruskal-Wallis",
+      quando: "Compara três ou mais grupos independentes sem supor normalidade. Se houver diferença, use o teste de Dunn para as comparações par a par.",
+      suposicoes: ["Observações independentes"],
+      codigo: `kruskal.test(medida ~ grupo, data = dados)\nFSA::dunnTest(medida ~ grupo, data = dados, method = "holm")`
+    };
+    return normal ? {
+      teste: "Modelo misto (ANOVA de medidas repetidas)",
+      quando: "Compara três ou mais momentos nas mesmas pessoas. O modelo misto lida melhor com dados faltantes do que a ANOVA de medidas repetidas clássica.",
+      alternativa: "<strong>Teste de Friedman</strong>.",
+      suposicoes: ["Normalidade dos resíduos", "Dados no formato longo (uma linha por pessoa e momento)"],
+      codigo: `library(lme4)\nmodelo <- lmer(medida ~ momento + (1 | id), data = dados)\nanova(modelo)\nfriedman.test(medida ~ momento | id, data = dados)   # alternativa`
+    } : {
+      teste: "Teste de Friedman",
+      quando: "Compara três ou mais momentos nas mesmas pessoas sem supor normalidade.",
+      suposicoes: ["Mesmas pessoas em todos os momentos", "Dados completos (sem faltantes)"],
+      codigo: `friedman.test(medida ~ momento | id, data = dados)`
+    };
+  }
+
+  if (objetivo === "Relacionar duas variáveis") {
+    if (r.tipos === "As duas são categóricas") return {
+      teste: "Teste qui-quadrado e V de Cramér",
+      quando: "Verifica se duas variáveis categóricas estão associadas. O V de Cramér mede a força da associação (de 0 a 1).",
+      alternativa: "<strong>Teste exato de Fisher</strong> quando houver frequências esperadas menores que 5.",
+      suposicoes: ["Frequências esperadas de pelo menos 5"],
+      codigo: `tab <- table(dados$x, dados$y)\nchisq.test(tab)\nrcompanion::cramerV(tab)`
+    };
+    if (r.tipos === "Uma numérica e uma categórica") return {
+      teste: "Isso é uma comparação de grupos",
+      quando: "Quando uma variável é categórica, a pergunta passa a ser se a medida numérica difere entre as categorias. Escolha <strong>Comparar grupos</strong> no início do guia.",
+      codigo: `# exemplo com dois grupos\nt.test(medida ~ grupo, data = dados)`
+    };
+    const pearson = r.tipos === "As duas são numéricas" && r.normal === "Sim";
+    return pearson ? {
+      teste: "Correlação de Pearson",
+      quando: "Mede a força e a direção da relação <em>linear</em> entre duas variáveis numéricas (de −1 a 1).",
+      alternativa: "<strong>Correlação de Spearman</strong>, que mede relações monotônicas e é robusta a valores extremos.",
+      suposicoes: ["Relação linear (confira com um gráfico de dispersão)", "Distribuição aproximadamente normal", "Sem valores extremos influentes"],
+      codigo: `cor.test(dados$x, dados$y)                       # Pearson\ncor.test(dados$x, dados$y, method = "spearman")  # alternativa\nplot(dados$x, dados$y)`
+    } : {
+      teste: "Correlação de Spearman",
+      quando: "Mede a relação monotônica entre duas variáveis ordinais ou numéricas sem supor normalidade.",
+      suposicoes: ["Relação monotônica (sempre crescente ou sempre decrescente)"],
+      codigo: `cor.test(dados$x, dados$y, method = "spearman")`
+    };
+  }
+
+  const rep = r.repetido.startsWith("Sim");
+  const modelos = {
+    "Numérico contínuo": ["Regressão linear", "lm(desfecho ~ x1 + x2, data = dados)", "lme4::lmer(desfecho ~ x1 + x2 + (1 | grupo), data = dados)",
+      ["Linearidade", "Normalidade e variância constante dos resíduos", "Ausência de multicolinearidade forte"]],
+    "Binário (sim/não)": ["Regressão logística", "glm(desfecho ~ x1 + x2, family = binomial, data = dados)", "lme4::glmer(desfecho ~ x1 + x2 + (1 | grupo), family = binomial, data = dados)",
+      ["Pelo menos 10 eventos por variável explicativa", "Linearidade no logito para variáveis numéricas"]],
+    "Contagem (nº de eventos)": ["Regressão de Poisson ou binomial negativa", "MASS::glm.nb(desfecho ~ x1 + x2, data = dados)   # ou glm(..., family = poisson)", "lme4::glmer.nb(desfecho ~ x1 + x2 + (1 | grupo), data = dados)",
+      ["Superdispersão: se a variância for maior que a média, prefira a binomial negativa"]],
+    "Ordinal": ["Regressão logística ordinal", "MASS::polr(desfecho ~ x1 + x2, data = dados, Hess = TRUE)", "ordinal::clmm(desfecho ~ x1 + x2 + (1 | grupo), data = dados)",
+      ["Chances proporcionais (o efeito é o mesmo entre as categorias)"]],
+    "Tempo até um evento": ["Regressão de Cox", "library(survival)\ncoxph(Surv(tempo, evento) ~ x1 + x2, data = dados)", "coxph(Surv(tempo, evento) ~ x1 + x2 + frailty(grupo), data = dados)",
+      ["Riscos proporcionais (cox.zph)", "Censura não informativa"]]
+  };
+  const [nome, cod, codRep, sup] = modelos[r.desfecho];
+  return {
+    teste: rep ? `${nome} com efeitos aleatórios (modelo misto)` : nome,
+    quando: rep
+      ? "Como há medidas repetidas ou dados agrupados, as observações não são independentes. O modelo misto inclui um efeito aleatório para cada pessoa ou grupo."
+      : "Estima o efeito de cada variável explicativa sobre o desfecho, controlando as demais.",
+    suposicoes: sup,
+    codigo: rep ? codRep : cod
+  };
+}
+```
+
+## Tabela de referência
+
+| Objetivo | Dados | Teste paramétrico | Alternativa não paramétrica | Função no R |
+|---|---|---|---|---|
+| Comparar 2 grupos independentes | Numérico | Teste t (Welch) | Mann-Whitney | `t.test()`, `wilcox.test()` |
+| Comparar 2 medidas pareadas | Numérico | Teste t pareado | Wilcoxon pareado | `t.test(paired = TRUE)` |
+| Comparar 3+ grupos independentes | Numérico | ANOVA (Welch) | Kruskal-Wallis | `oneway.test()`, `kruskal.test()` |
+| Comparar 3+ medidas pareadas | Numérico | Modelo misto | Friedman | `lme4::lmer()`, `friedman.test()` |
+| Comparar grupos independentes | Categórico | Qui-quadrado | Exato de Fisher | `chisq.test()`, `fisher.test()` |
+| Comparar 2 medidas pareadas | Binário | McNemar | — | `mcnemar.test()` |
+| Relacionar 2 variáveis | Numérico | Correlação de Pearson | Correlação de Spearman | `cor.test()` |
+| Prever um desfecho | Numérico | Regressão linear | — | `lm()` |
+| Prever um desfecho | Binário | Regressão logística | — | `glm(family = binomial)` |
+| Prever um desfecho | Tempo até evento | Regressão de Cox | — | `survival::coxph()` |
+
+::: {.callout-warning appearance="simple"}
+## Este guia é um ponto de partida
+A escolha final depende do desenho do estudo, de como os dados foram coletados e das
+perguntas de pesquisa. Na dúvida, converse com um estatístico **antes** de coletar os
+dados: corrigir o planejamento depois custa muito mais.
+[Fale com a G Soares Analytics](https://gleidson-stats.github.io/contato.html).
+:::
